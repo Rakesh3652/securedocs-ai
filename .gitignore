@@ -1,0 +1,15 @@
+# Secrets: NEVER upload
+.env
+
+# Python
+venv/
+__pycache__/
+*.pyc
+
+# Node
+node_modules/
+dist/
+
+# Local data and eval outputs
+backend/data/
+backend/evals/results/

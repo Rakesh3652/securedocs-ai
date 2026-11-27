@@ -1,0 +1,42 @@
+# docker-compose.yml: starts the whole app: database, backend, and frontend.
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: securedocs-db
+    environment:
+      POSTGRES_USER: securedocs
+      POSTGRES_PASSWORD: securedocs
+      POSTGRES_DB: securedocs
+    ports:
+      - "5433:5432"                 # still open for your local scripts (ingest.py, evals)
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:                    # how Docker checks the database is really ready
+      test: ["CMD-SHELL", "pg_isready -U securedocs -d securedocs"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend                # build from backend/Dockerfile
+    env_file: ./backend/.env        # GROQ_API_KEY, GROQ_MODEL, ADMIN_TOKEN... passed in at START
+    environment:
+      DATABASE_URL: postgresql://securedocs:securedocs@db:5432/securedocs   # "db" = the service above
+    depends_on:
+      db:
+        condition: service_healthy  # wait until the healthcheck passes, not just until it starts
+    volumes:
+      - uploads:/app/data/uploads   # uploaded PDFs survive restarts
+    # No "ports:" on purpose: only nginx (inside the network) can reach the backend.
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "8080:80"                   # the ONLY public door: open http://localhost:8080
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:     # same name as before, so your existing chunks are kept
+  uploads:

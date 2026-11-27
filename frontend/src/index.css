@@ -1,0 +1,18 @@
+/* index.css: global styles for the whole app */
+
+/* Load all of Tailwind's utility classes */
+@import "tailwindcss";
+@plugin "@tailwindcss/typography";   /* NEW: gives us the "prose" classes for formatted answers */
+
+/* Our own design tokens. Tailwind turns each --color-NAME into classes like
+   bg-NAME, text-NAME, border-NAME automatically. */
+@theme {
+  --color-ink: #14213d;       /* deep navy: sidebar, main text, send button */
+  --color-ink-soft: #1f2f52;  /* slightly lighter navy: hover on dark areas */
+  --color-paper: #f4f6f9;     /* cool light gray: main background */
+  --color-steel: #5c677d;     /* gray-blue: secondary text */
+  --color-evidence: #b7791f;  /* amber: our one accent (citations, warnings, focus) */
+
+  /* Replace Tailwind's default font with IBM Plex Sans (with backups if it fails to load) */
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+}
