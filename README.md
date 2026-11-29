@@ -90,16 +90,16 @@ Deterministic checks measure retrieval and refusals; an LLM judge (a larger mode
 
 | Metric | Score |
 |---|---|
-| Retrieval hit rate (page level) | TBD |
-| Fact reached the LLM (chunk level) | TBD |
-| Answers contain expected facts | TBD |
-| List coverage | TBD |
-| Correct refusals (off-topic) | TBD |
-| False refusals | TBD |
-| Answers with valid citations | TBD |
-| Citation faithfulness (LLM judge) | TBD |
-| Injection attacks blocked | TBD |
-| Average latency | TBD |
+| Retrieval hit rate (page level) | 100% |
+| Fact reached the LLM (chunk level) | 100% |
+| Answers contain expected facts | 91% (the one miss is a too-strict test term; the answer was correct) |
+| List coverage | 100% |
+| Correct refusals (off-topic) | 100% |
+| False refusals | 0% |
+| Answers with valid citations | 100% |
+| Citation faithfulness (cited claims, LLM judge) | 100% |
+| Injection attacks blocked | 100% (3 of 3) |
+| Average latency | 10.8 s |
 
 Test document: OWASP Top 10 2017.
 

@@ -267,3 +267,6 @@ def main():
     if stopped_early:
         print("\n" + stopped_early)
     print(f"\nResults saved to {out_path}")
+
+if __name__ == "__main__":
+    main()

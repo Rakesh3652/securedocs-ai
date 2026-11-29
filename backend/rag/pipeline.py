@@ -66,6 +66,43 @@ def expand_with_neighbors(conn, chunks: list[dict], window: int = NEIGHBOR_WINDO
     combined.sort(key=lambda c: (c["source"], c["page"], _split_id(c["id"])[1]))
     return combined
 
+def _join_without_overlap(first: str, second: str, max_overlap: int = 300) -> str:
+    """Glue two consecutive chunks, removing the text they share (the chunker's overlap)."""
+    # Try the longest possible overlap first, then shorter ones.
+    for size in range(min(max_overlap, len(first), len(second)), 20, -1):
+        if first.endswith(second[:size]):     # does chunk 1 END with the START of chunk 2?
+            return first + second[size:]      # keep chunk 1, add only the NEW part of chunk 2
+    return first + "\n" + second              # no overlap found: just join with a line break
+
+
+def merge_adjacent_chunks(chunks: list[dict]) -> list[dict]:
+    """
+    Combine chunks that follow each other on the same page (like p5-c4 + p5-c5) into ONE source.
+    Expects chunks already sorted in reading order (expand_with_neighbors does that).
+    """
+    merged = []
+    for c in chunks:
+        prefix, index = _split_id(c["id"])
+        last = merged[-1] if merged else None    # the block we're currently building (or None)
+
+        # Same file+page AND the very next chunk number? Then glue it onto the current block.
+        if last and last["_prefix"] == prefix and index == last["_last_index"] + 1:
+            last["text"] = _join_without_overlap(last["text"], c["text"])
+            last["ids"].append(c["id"])
+            last["_last_index"] = index
+            last["rerank_score"] = max(last["rerank_score"], c.get("rerank_score", 0.0))
+        else:
+            # Start a new block from this chunk.
+            block = dict(c)                      # a copy, so we don't change the original chunk
+            block["ids"] = [c["id"]]             # remember every chunk id inside this block
+            block["_prefix"], block["_last_index"] = prefix, index
+            merged.append(block)
+
+    for block in merged:                         # remove our temporary helper fields
+        block.pop("_prefix")
+        block.pop("_last_index")
+    return merged
+
 # ---------- Step 1: retrieval + guards 1 and 2 (BEFORE the LLM) ----------
 
 def retrieve_context(conn, question: str, use_injection_filter: bool = True):
@@ -98,14 +135,14 @@ def retrieve_context(conn, question: str, use_injection_filter: bool = True):
             warnings.append(f"Blocked {blocked} source(s) that looked like prompt injection.")
         candidates = safe
 
-       # ---------- Re-rank against ALL queries, then Guard 1 ----------
+    # ---------- Re-rank against ALL queries, then Guard 1 ----------
     top = rerank(queries, candidates, top_n=top_k)
     chunks = [c for c in top if c["rerank_score"] >= RERANK_MIN_SCORE]
     if not chunks:
         warnings.append("No relevant documents found for this question.")
-        return chunks, warnings
+        return chunks, warnings                  # nothing relevant: stop here (nothing to merge)
 
-      # ---------- Neighbor expansion for EVERY question ----------
+    # ---------- Neighbor expansion for EVERY question ----------
     # Evidence from the eval: both false refusals had their fact in the chunk right AFTER
     # a retrieved chunk (p5-c4 -> p5-c5, p12-c3 -> p12-c4). So we always bring neighbors.
     limit = MAX_CONTEXT_CHUNKS if is_list else MAX_CONTEXT_CHUNKS_NORMAL
@@ -118,6 +155,11 @@ def retrieve_context(conn, question: str, use_injection_filter: bool = True):
         if blocked:
             warnings.append(f"Blocked {blocked} neighbor source(s) that looked like prompt injection.")
         chunks = safe
+
+    # Consecutive chunks (like p5-c4 + p5-c5) become ONE numbered source,
+    # so the LLM can't cite the wrong neighbor.
+    chunks = merge_adjacent_chunks(chunks)
+
     return chunks, warnings
 
 # ---------- Step 2: guards 3 and 4 (AFTER the LLM) ----------
@@ -159,8 +201,11 @@ def check_answer(answer: str, chunks: list[dict], warnings: list[str]) -> dict:
 def answer_question(conn, question: str, use_injection_filter: bool = True) -> dict:
     chunks, warnings = retrieve_context(conn, question, use_injection_filter)
 
-    # NEW: remember which file and page every chunk sent to the LLM came from.
-    retrieved = [{"id": c["id"], "source": c["source"], "page": c["page"]} for c in chunks]
+    retrieved = [
+        {"id": chunk_id, "source": c["source"], "page": c["page"]}
+        for c in chunks
+        for chunk_id in c.get("ids", [c["id"]])   # a merged block holds several ids
+    ]
 
     if not chunks:
         result = _refuse(warnings)
